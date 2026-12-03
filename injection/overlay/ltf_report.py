@@ -227,8 +227,11 @@ def ltk_failure_hint(reason: str) -> str:
                 f"Manager the way the patcher expects); if it still happens, {report}. {logs}")
     if cause == "not_attached":
         return ("LTK Manager's patcher found the game but could not get into it, so the game ran without the "
-                "overlay. Check that League and the Riot Client are not set to run as administrator and that "
-                f"your antivirus does not block LTK Manager, then retry; if it happens every game, {report}. "
+                "overlay. Current League builds let Vanguard block the patcher's own injection, so Rose "
+                "loads the patcher DLL itself: a \"Could not load the LTK patcher DLL\" line in Rose's log "
+                "carries the error (access denied: restart Rose after the Riot Client and Vanguard). Check "
+                "too that League and the Riot Client are not set to run as administrator and that your "
+                f"antivirus does not block LTK Manager, then retry; if it happens every game, {report}. "
                 f"{logs}")
     if cause == "bridge":
         return (f"LTK Manager closed while the game was running. Retry the next game; "

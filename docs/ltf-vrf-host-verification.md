@@ -1,5 +1,9 @@
 # Injection reports success but the skin never applies — `VRF0000000x host verification failed`
 
+> Since the Vanguard update of 25 Nov 2026 the patcher DLL may never load at all
+> (`DLL never attached after 60s`) — see
+> [vanguard-patcher-dll-injection.md](vanguard-patcher-dll-injection.md).
+
 ## Summary
 
 On the LTF-bridge pipeline, Rose reports `INJECTION COMPLETED` but the skin does

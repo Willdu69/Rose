@@ -10,8 +10,11 @@
 
 </div>
 
-> [!CAUTION]
-> **Rose no longer works** since the recent Vanguard update, and there is no ETA for a fix. Personally, I think League modding is over.
+> [!NOTE]
+> Since the Vanguard update of 25 Nov 2026, League blocks outside apps from
+> touching the game process, so the patcher DLL is no longer loaded by the
+> patcher host alone. Rose now loads it into the game itself and skins keep
+> working — see [docs/vanguard-patcher-dll-injection.md](docs/vanguard-patcher-dll-injection.md).
 
 > [!CAUTION]
 > `roseskin.xyz` has nothing to do with Rose, and **its download contains malware**. If you installed anything from it, reinstall Windows. Rose is only distributed through [GitHub Releases](https://github.com/Alban1911/Rose/releases/latest).

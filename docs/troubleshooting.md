@@ -39,3 +39,22 @@ Rose stages each update beside the installation and keeps the previous version t
 `update.log` in the same folder records what the recovery did.
 
 Automatic updates keep the uninstaller you already have. To get the latest uninstall rules, install with the newest setup executable. Uninstalling can leave files Rose didn't install, and the update folder while it holds a recovery snapshot.
+
+## Skins stopped applying after a Vanguard update
+
+Since Vanguard 1.19.3.24 (25 Nov 2026) the patcher host can no longer load its
+DLL into the game; Vanguard also warns about `ltk_patcher_dll.dll` on the
+loading screen. Rose loads that DLL into the game itself, so check in order:
+
+1. LTK Manager 1.33.0 or newer, with its patcher delivered
+   (`%APPDATA%\dev.leaguetoolkit.manager\patcher\`).
+2. Rose's log: `Loaded the LTK patcher DLL into the game ourselves (pid=…)`
+   means the fallback fired; `Could not load the LTK patcher DLL` carries the
+   Win32 error.
+3. `access denied` on `OpenProcess` means Vanguard also blocked Rose: restart
+   Rose after the Riot Client and Vanguard are up.
+4. `joined too late, not overlaying` in LTK Manager's log means the game was
+   already loading: restart the game, or let Rose hold it (Settings → Monitor
+   Auto-Resume Timeout).
+
+Details: [vanguard-patcher-dll-injection.md](vanguard-patcher-dll-injection.md).

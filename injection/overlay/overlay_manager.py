@@ -51,6 +51,7 @@ from .ltf_session import (
     LtfSession,
     archive_for_ltk,
 )
+from .game_inject import inject_into_game
 from .ltk_data import LtkLogTail, entry_name
 from config import (
     GAME_EXECUTABLE_NAMES,
@@ -277,6 +278,8 @@ class OverlayManager:
             "hold_failed": False,
             "held_game": None,
             "held_at": None,  # time.monotonic() of the hold
+            "injected_pids": set(),  # games the patcher DLL was loaded into ourselves
+            "inject_retry_at": 0.0,  # time.monotonic() of the last periodic try
             "refused_reported": False,
             "disabled_reported": False,
             "incident_reported": False,
@@ -1168,6 +1171,7 @@ class OverlayManager:
                 return
             held = session.get("held_game")
             if held is not None and self._game_alive(held):
+                self._inject_patcher_dll(session, held)  # retried until it lands
                 return
             if held is None and session.get("reconnects", 0) >= RECONNECT_MAX:
                 return
@@ -1186,6 +1190,11 @@ class OverlayManager:
             if held is None:
                 session["held_at"] = time.monotonic()
             session["held_game"] = game
+            # Vanguard stopped the patcher host from mapping its DLL into the
+            # game (its hook installs, the DLL never runs): load the DLL
+            # ourselves while the game is frozen, so it joins before the
+            # first WAD is opened and can overlay
+            self._inject_patcher_dll(session, game)
         if held is None:
             log.warning(
                 "[INJECT] The client created the game while the LTK patcher was still building the overlay - "
@@ -1194,13 +1203,50 @@ class OverlayManager:
         else:
             log.warning("[INJECT] The client relaunched the game while the LTK patcher was still building - holding it")
 
+    def _inject_patcher_dll(self, session: dict, game) -> None:
+        """Load LTK's patcher DLL into the game ourselves, once per game.
+
+        Vanguard 1.19.3.24 blocks the patcher host's own injection path; a
+        plain remote LoadLibraryW still works and leaves the DLL to do the
+        rest (host pipe, verification, hooks). The host's path keeps working
+        when it is not blocked: the DLL is simply already loaded then.
+        """
+        try:
+            pid = int(game.pid)
+        except (AttributeError, TypeError, ValueError):
+            return
+        injected = session.setdefault("injected_pids", set())
+        if pid in injected:
+            return
+        result = inject_into_game(game)
+        if result.ok:
+            injected.add(pid)
+            log.info(f"[INJECT] Loaded the LTK patcher DLL into the game ourselves (pid={pid})")
+        elif "not listening" in result.detail:
+            log.debug(f"[INJECT] Patcher DLL injection deferred for pid={pid}: {result.detail}")
+        else:
+            log.warning(
+                f"[INJECT] Could not load the LTK patcher DLL into the game (pid={pid}): {result.detail}"
+            )
+
+    def _inject_patcher_dll_periodically(self, session: dict, interval_s: float = 1.0) -> None:
+        """Call `_inject_patcher_dll` for the running game at most once a
+        second (the session loop spins fast while a game runs)."""
+        now = time.monotonic()
+        if now - session.get("inject_retry_at", 0.0) < interval_s:
+            return
+        session["inject_retry_at"] = now
+        game = self._running_game()
+        if game is not None:
+            self._inject_patcher_dll(session, game)
+
     def _take_held_game(self, session: dict):
         lock = session.setdefault("hold_lock", threading.Lock())
         with lock:
             game = session.get("held_game")
             session["held_game"] = None
             session["held_at"] = None
-        return game
+            return game
 
     def _resume_held_game(self, session: dict, waited: Optional[float] = None) -> None:
         """Let a held game play on without the overlay: the Monitor
@@ -1300,6 +1346,10 @@ class OverlayManager:
                         if session["ltf"].ended or session["error"]:
                             break  # the session itself stopped: handled below
                         if not stop_callback():
+                            # Still in a game: a relaunched one (reconnect)
+                            # may have been missed by the hold - make sure
+                            # the DLL goes in
+                            self._inject_patcher_dll_periodically(session)
                             continue  # the game came back (reconnect)
                     log.info("[INJECT] Game ended, stopping LTK patcher")
                     self._check_patcher_verdict(session)  # LTK Manager's verdict on the game
@@ -1640,6 +1690,9 @@ class OverlayManager:
                 game.wait(timeout=1.0)
                 return
             except psutil.TimeoutExpired:
+                # Also covers a game that came up after the patcher was
+                # ready (a reconnect): no hold, but the DLL still goes in
+                self._inject_patcher_dll(session, game)
                 self._check_patcher_verdict(session)
                 if not self._check_bridge(session):
                     session["error"] = "the LTF bridge went away during the game"
